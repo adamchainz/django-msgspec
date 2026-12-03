@@ -5,6 +5,8 @@ Changelog
 Unreleased
 ----------
 
+* Add :mod:`django_msgspec.channels` with msgspec-backed synchronous and asynchronous JSON WebSocket consumers.
+
 * Drop Python 3.10 support.
 
 * Switch package build backend from setuptools to `uv_build <https://docs.astral.sh/uv/concepts/build-backend/>`__.

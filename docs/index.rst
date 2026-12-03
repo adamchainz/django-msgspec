@@ -26,6 +26,7 @@ This package provides versions of Django’s JSON-related utilities that use `ms
    sessions
    signing
    testing
+   channels
    rest_framework
    enc_hook
    changelog
