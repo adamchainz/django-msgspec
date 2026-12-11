@@ -11,6 +11,10 @@ Unreleased
 * Make :class:`django_msgspec.rest_framework.JSONRenderer` encode with a ``msgspec.json.Encoder`` built once per renderer class, from class attributes, rather than calling ``msgspec.json.encode()`` for every response.
   This avoids per-response encoder setup, and lets subclasses configure the encoder without overriding ``render()``.
 
+* **Backwards incompatible:** Make :class:`django_msgspec.rest_framework.JSONRenderer` encode ``decimal.Decimal`` values as JSON numbers, rather than strings, to match Django REST framework’s ``JSONRenderer``.
+  This changes output for raw ``Decimal`` values in response data, such as from ``SerializerMethodField``\s, but not for ``DecimalField``, which outputs strings by default.
+  To restore the previous behaviour, subclass the renderer and set the new :attr:`~django_msgspec.rest_framework.JSONRenderer.decimal_format` attribute to ``"string"``.
+
 * Support Python 3.15.
 
   `PR #6 <https://github.com/adamchainz/django-msgspec/pull/6>`__.

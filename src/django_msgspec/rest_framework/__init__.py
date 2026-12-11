@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 import msgspec.json
 from django.conf import settings
@@ -14,6 +14,8 @@ from django_msgspec import enc_hook as django_msgspec_enc_hook
 
 class JSONRenderer(BaseJSONRenderer):  # type: ignore[misc]
     enc_hook: Callable[[Any], Any] = staticmethod(django_msgspec_enc_hook)
+    # Match DRF's JSONEncoder, which encodes Decimal as a number.
+    decimal_format: Literal["string", "number"] = "number"
 
     @classmethod
     def _get_encoder(cls) -> msgspec.json.Encoder:
@@ -23,7 +25,10 @@ class JSONRenderer(BaseJSONRenderer):  # type: ignore[misc]
         try:
             encoder: msgspec.json.Encoder = cls.__dict__["_encoder"]
         except KeyError:
-            encoder = msgspec.json.Encoder(enc_hook=cls.enc_hook)
+            encoder = msgspec.json.Encoder(
+                enc_hook=cls.enc_hook,
+                decimal_format=cls.decimal_format,
+            )
             cls._encoder = encoder
         return encoder
 

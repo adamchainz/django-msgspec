@@ -99,7 +99,18 @@ class JSONRendererTests(SimpleTestCase):
 
     def test_decimal(self):
         result = JSONRenderer().render({"value": decimal.Decimal("1.5")})
-        assert msgspec.json.decode(result) == {"value": "1.5"}
+        assert result == b'{"value":1.5}'
+
+    def test_decimal_format_string(self):
+        class StringDecimalJSONRenderer(JSONRenderer):
+            decimal_format = "string"
+
+        result = StringDecimalJSONRenderer().render({"value": decimal.Decimal("1.5")})
+        assert result == b'{"value":"1.5"}'
+
+        # Subclass's decimal_format doesn't leak into the base class.
+        result = JSONRenderer().render({"value": decimal.Decimal("1.5")})
+        assert result == b'{"value":1.5}'
 
     def test_timedelta(self):
         result = JSONRenderer().render({"value": datetime.timedelta(seconds=1)})

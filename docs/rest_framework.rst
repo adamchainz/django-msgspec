@@ -61,6 +61,30 @@ Then configure Django REST framework to swap the default JSON renderer and parse
                    return str(obj)
                return base_enc_hook(obj)
 
+   .. attribute:: decimal_format
+
+      Passed as msgspec’s ``decimal_format`` parameter, which controls how ``decimal.Decimal`` values are encoded.
+      Defaults to ``"number"``, which encodes them as JSON numbers, like Django REST framework’s ``JSONRenderer``.
+      Set it to ``"string"`` to encode them as JSON strings, which preserves their precision for clients that parse JSON numbers as floating point:
+
+      .. code-block:: python
+
+          from django_msgspec.rest_framework import JSONRenderer
+
+
+          class MyJSONRenderer(JSONRenderer):
+              decimal_format = "string"
+
+      This only affects raw ``Decimal`` values that reach the renderer, such as those returned by ``SerializerMethodField``\s or put in hand-built ``Response`` data.
+      Django REST framework’s ``DecimalField`` outputs strings by default, per its |COERCE_DECIMAL_TO_STRING setting|__, so its values are unaffected.
+
+      .. |COERCE_DECIMAL_TO_STRING setting| replace:: ``COERCE_DECIMAL_TO_STRING`` setting
+      __ https://www.django-rest-framework.org/api-guide/settings/#coerce_decimal_to_string
+
+      With ``"number"``, the encoded numbers can differ in form from Django REST framework’s, which converts values with ``float()`` first.
+      msgspec writes the ``Decimal``’s exact digits, so for example ``Decimal("1.10")`` encodes as ``1.10`` rather than ``1.1``, and ``Decimal("1E+2")`` as ``1E+2`` rather than ``100.0``.
+      Non-finite values, such as ``Decimal("NaN")``, encode as ``NaN`` or ``Infinity``, which are not valid JSON, whilst Django REST framework raises ``ValueError``.
+
 .. autoclass:: JSONParser
 
    A subclass of |JSONParser|__ that parses request data with ``msgspec.json.decode()``.
