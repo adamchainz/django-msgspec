@@ -1,17 +1,55 @@
 from __future__ import annotations
 
+import ipaddress
 import math
 from collections.abc import Callable
+from contextlib import suppress
 from decimal import Decimal
 from typing import Any, Literal
 
 import msgspec.json
 from django.conf import settings
+from django.db.models.query import QuerySet
+from django.utils.functional import Promise
 from rest_framework.exceptions import ParseError
 from rest_framework.parsers import JSONParser as BaseJSONParser
 from rest_framework.renderers import JSONRenderer as BaseJSONRenderer
 
 from django_msgspec import enc_hook as django_msgspec_enc_hook
+
+
+def enc_hook(obj: Any) -> Any:
+    # Match DRF's JSONEncoder.default(), in its order, for the types that
+    # msgspec passes to enc_hook. Types that msgspec encodes natively, such as
+    # datetimes, UUIDs, and lists, never reach here.
+    if isinstance(
+        obj,
+        (
+            ipaddress.IPv4Address,
+            ipaddress.IPv6Address,
+            ipaddress.IPv4Network,
+            ipaddress.IPv6Network,
+            ipaddress.IPv4Interface,
+            ipaddress.IPv6Interface,
+        ),
+    ):
+        return str(obj)
+    if isinstance(obj, QuerySet):
+        return list(obj)
+    if hasattr(obj, "tolist"):
+        # NumPy arrays and scalars, and array.array.
+        return obj.tolist()
+    # Leave strings to the base hook, since they have __getitem__ and
+    # __iter__, but DRF's JSONEncoder encodes them before calling default().
+    if not isinstance(obj, (str, bytes, Promise)):
+        if hasattr(obj, "__getitem__"):
+            # Like DRF, try converting to a dict, otherwise fall through to
+            # TypeError. msgspec encodes list and tuple types natively.
+            with suppress(Exception):
+                return dict(obj)
+        elif hasattr(obj, "__iter__"):
+            return list(obj)
+    return django_msgspec_enc_hook(obj)
 
 
 def _decimal_as_float(obj: Decimal) -> msgspec.Raw:
@@ -24,7 +62,7 @@ def _decimal_as_float(obj: Decimal) -> msgspec.Raw:
 
 
 class JSONRenderer(BaseJSONRenderer):  # type: ignore[misc]
-    enc_hook: Callable[[Any], Any] = staticmethod(django_msgspec_enc_hook)
+    enc_hook: Callable[[Any], Any] = staticmethod(enc_hook)
     decimal_format: Literal["string", "number"] | Callable[[Decimal], Any] = (
         staticmethod(_decimal_as_float)
     )

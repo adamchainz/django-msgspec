@@ -34,7 +34,7 @@ Then configure Django REST framework to swap the default JSON renderer and parse
    .. |JSONRenderer| replace:: ``rest_framework.renderers.JSONRenderer``
    __ https://www.django-rest-framework.org/api-guide/renderers/#jsonrenderer
 
-   The renderer uses msgspec’s native serialization path where possible, with :func:`django_msgspec.enc_hook` configured as msgspec’s ``enc_hook`` callable for extra Django type support such as lazy translation strings.
+   The renderer uses msgspec’s native serialization path where possible, with :func:`django_msgspec.rest_framework.enc_hook` configured as msgspec’s ``enc_hook`` callable for the extra types that Django REST framework supports, plus Django types such as lazy translation strings.
 
    The encoder’s options come from class attributes, described below.
    Each renderer class builds its encoder once, on first use, and reuses it for all responses.
@@ -42,16 +42,17 @@ Then configure Django REST framework to swap the default JSON renderer and parse
    .. attribute:: enc_hook
 
       The callable passed as msgspec’s ``enc_hook`` parameter.
-      Defaults to :func:`django_msgspec.enc_hook`.
+      Defaults to :func:`django_msgspec.rest_framework.enc_hook`.
 
-   Customize msgspec’s ``enc_hook`` parameter by subclassing:
+   Customize msgspec’s ``enc_hook`` parameter by subclassing.
+   Fall back to :func:`django_msgspec.rest_framework.enc_hook`, rather than :func:`django_msgspec.enc_hook`, to keep support for Django REST framework’s extra types:
 
    .. code-block:: python
 
        import pathlib
 
-       from django_msgspec import enc_hook as base_enc_hook
        from django_msgspec.rest_framework import JSONRenderer
+       from django_msgspec.rest_framework import enc_hook as base_enc_hook
 
 
        class MyJSONRenderer(JSONRenderer):
@@ -86,6 +87,48 @@ Then configure Django REST framework to swap the default JSON renderer and parse
 
       .. |COERCE_DECIMAL_TO_STRING setting| replace:: ``COERCE_DECIMAL_TO_STRING`` setting
       __ https://www.django-rest-framework.org/api-guide/settings/#coerce_decimal_to_string
+
+   **Differences from Django REST framework’s encoder**
+
+   Django REST framework’s ``JSONRenderer`` encodes data with its own ``JSONEncoder`` class.
+   This renderer matches its output for most types, but msgspec encodes some types natively, without calling ``enc_hook``, and its output for them differs:
+
+   .. list-table::
+      :header-rows: 1
+
+      * - Type
+        - Django REST framework
+        - msgspec
+      * - ``float``
+        - Python’s formatting, e.g. ``1e+16``, with ``ValueError`` for non-finite values
+        - Exponents without ``+`` or leading zeros, e.g. ``1e16``, and ``null`` for non-finite values
+      * - ``datetime.timedelta``
+        - String of total seconds, e.g. ``"90.0"``
+        - ISO 8601 duration string, e.g. ``"PT90S"``
+      * - ``bytes``
+        - Decoded as UTF-8 text
+        - Base64-encoded string
+      * - ``list`` and ``dict`` subclasses
+        - Encoded with their own ``__iter__()`` or ``items()`` methods, if they override them
+        - Encoded from their underlying ``list`` or ``dict`` storage, ignoring such overrides, so for example Django’s form ``ErrorList`` encodes as ``[]``
+
+   If you need Django REST framework’s output for these types, convert such values before they reach the renderer, for example in your serializers.
+
+.. function:: enc_hook(obj)
+
+   A function for use with msgspec’s ``enc_hook`` parameter that matches Django REST framework’s ``JSONEncoder`` for the types that msgspec does not encode natively.
+   It’s the default for :attr:`JSONRenderer.enc_hook`.
+   Following the order of Django REST framework’s ``JSONEncoder.default()``, it encodes:
+
+   * ``ipaddress`` addresses, networks, and interfaces as strings.
+   * ``QuerySet``\s as lists.
+   * Objects with a ``tolist()`` method, such as NumPy arrays and scalars, with that method.
+   * Other objects with ``__getitem__()``, such as ``types.MappingProxyType``, as dicts, if ``dict()`` can convert them.
+     Like Django REST framework, other such objects, such as ``collections.deque``, raise ``TypeError``.
+   * Other iterables, such as generators, ``itertools.chain`` objects, and dict views, as lists.
+
+   For all other types, it falls back to :func:`django_msgspec.enc_hook`.
+   The other utilities in this package, such as :class:`django_msgspec.http.JsonResponse`, use :func:`django_msgspec.enc_hook` and so don’t support these types.
 
 .. autoclass:: JSONParser
 

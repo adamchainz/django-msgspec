@@ -1,13 +1,22 @@
 from __future__ import annotations
 
+import array
+import collections
 import datetime
 import decimal
+import ipaddress
+import itertools
+import types
+from collections.abc import Callable
 from io import BytesIO
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import msgspec.json
 import pytest
-from django.test import SimpleTestCase, override_settings
+from django.forms.utils import ErrorList
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail, ParseError
@@ -17,8 +26,122 @@ from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 from rest_framework.views import APIView
 
-from django_msgspec import enc_hook as django_msgspec_enc_hook
-from django_msgspec.rest_framework import JSONParser, JSONRenderer
+from django_msgspec.rest_framework import JSONParser, JSONRenderer, enc_hook
+from tests.testapp.models import Widget
+
+
+class EncHookTests(TestCase):
+    def assert_matches_drf(self, make_value: Callable[[], Any], expected: Any) -> None:
+        """
+        Check enc_hook's output, and that JSONRenderer renders like DRF's
+        JSONRenderer. make_value is called per encode, for single-use values
+        like generators.
+        """
+        assert enc_hook(make_value()) == expected
+        result = JSONRenderer().render({"value": make_value()})
+        assert result == DRFJSONRenderer().render({"value": make_value()})
+
+    def test_ipv4_address(self):
+        self.assert_matches_drf(lambda: ipaddress.IPv4Address("192.0.2.1"), "192.0.2.1")
+
+    def test_ipv6_address(self):
+        self.assert_matches_drf(lambda: ipaddress.IPv6Address("::1"), "::1")
+
+    def test_ipv4_network(self):
+        self.assert_matches_drf(
+            lambda: ipaddress.IPv4Network("192.0.2.0/24"), "192.0.2.0/24"
+        )
+
+    def test_ipv6_network(self):
+        self.assert_matches_drf(
+            lambda: ipaddress.IPv6Network("2001:db8::/32"), "2001:db8::/32"
+        )
+
+    def test_ipv4_interface(self):
+        self.assert_matches_drf(
+            lambda: ipaddress.IPv4Interface("192.0.2.1/24"), "192.0.2.1/24"
+        )
+
+    def test_ipv6_interface(self):
+        self.assert_matches_drf(lambda: ipaddress.IPv6Interface("::1/64"), "::1/64")
+
+    def test_queryset(self):
+        Widget.objects.create(name="a")
+        Widget.objects.create(name="b")
+
+        self.assert_matches_drf(
+            lambda: Widget.objects.order_by("name").values_list("name", flat=True),
+            ["a", "b"],
+        )
+
+    def test_queryset_values(self):
+        Widget.objects.create(name="a")
+
+        self.assert_matches_drf(
+            lambda: Widget.objects.values("name"),
+            [{"name": "a"}],
+        )
+
+    def test_tolist(self):
+        class FakeArray:
+            def tolist(self):
+                return [1, 2]
+
+        self.assert_matches_drf(FakeArray, [1, 2])
+
+    def test_array(self):
+        self.assert_matches_drf(lambda: array.array("i", [1, 2]), [1, 2])
+
+    def test_generator(self):
+        self.assert_matches_drf(lambda: (i for i in range(2)), [0, 1])
+
+    def test_itertools_chain(self):
+        self.assert_matches_drf(lambda: itertools.chain([1], [2]), [1, 2])
+
+    def test_map(self):
+        self.assert_matches_drf(lambda: map(str, [1]), ["1"])
+
+    def test_dict_keys(self):
+        self.assert_matches_drf(lambda: {"a": 1}.keys(), ["a"])
+
+    def test_dict_items(self):
+        self.assert_matches_drf(lambda: {"a": 1}.items(), [("a", 1)])
+
+    def test_mapping(self):
+        self.assert_matches_drf(lambda: types.MappingProxyType({"a": 1}), {"a": 1})
+
+    def test_getitem_not_mapping(self):
+        # Like DRF, objects with __getitem__ are converted with dict(), so
+        # non-mappings like deque raise TypeError.
+        with pytest.raises(TypeError):
+            enc_hook(collections.deque([1]))
+        with pytest.raises(TypeError):
+            JSONRenderer().render({"value": collections.deque([1])})
+        with pytest.raises(TypeError):
+            DRFJSONRenderer().render({"value": collections.deque([1])})
+
+    def test_str_subclass(self):
+        self.assert_matches_drf(lambda: ErrorDetail("bad", code="invalid"), "bad")
+
+    def test_str_subclass_empty(self):
+        self.assert_matches_drf(lambda: mark_safe(""), "")
+
+    def test_promise(self):
+        self.assert_matches_drf(lambda: gettext_lazy("hello"), "hello")
+
+    def test_unsupported_type(self):
+        with pytest.raises(TypeError):
+            enc_hook(object())
+
+    def test_bytes_subclass(self):
+        class MyBytes(bytes):
+            pass
+
+        with pytest.raises(TypeError):
+            enc_hook(MyBytes(b""))
+
+    def test_renderer_default(self):
+        assert JSONRenderer.enc_hook is enc_hook
 
 
 class JSONRendererTests(SimpleTestCase):
@@ -74,12 +197,28 @@ class JSONRendererTests(SimpleTestCase):
             def enc_hook(obj):
                 if isinstance(obj, Thing):
                     return "thing"
-                return django_msgspec_enc_hook(obj)
+                return enc_hook(obj)
 
         result = ThingJSONRenderer().render(
-            {"value": Thing(), "lazy": gettext_lazy("hello")}
+            {
+                "value": Thing(),
+                "lazy": gettext_lazy("hello"),
+                "generator": (i for i in range(2)),
+            }
         )
-        assert msgspec.json.decode(result) == {"value": "thing", "lazy": "hello"}
+        assert msgspec.json.decode(result) == {
+            "value": "thing",
+            "lazy": "hello",
+            "generator": [0, 1],
+        }
+
+    def test_list_and_dict_subclasses_native(self):
+        # msgspec encodes list and dict subclasses natively, without enc_hook,
+        # so ErrorList encodes its underlying list, which is empty.
+        errors = ErrorList(["Bad."])
+
+        assert JSONRenderer().render({"value": errors}) == b'{"value":[]}'
+        assert DRFJSONRenderer().render({"value": errors}) == b'{"value":["Bad."]}'
 
     def test_encoder_reused(self):
         encoder = JSONRenderer._get_encoder()
