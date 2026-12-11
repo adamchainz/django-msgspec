@@ -137,9 +137,13 @@ class EncHookTests(TestCase):
         class MyBytes(bytes):
             pass
 
-        result = JSONRenderer().render({"value": MyBytes(b"")})
+        self.assert_matches_drf(lambda: MyBytes("café".encode()), "café")
 
-        assert result == b'{"value":""}'
+    def test_bytes_subclass_empty(self):
+        class MyBytes(bytes):
+            pass
+
+        self.assert_matches_drf(lambda: MyBytes(b""), "")
 
     def test_int_subclass(self):
         class MyInt(int):

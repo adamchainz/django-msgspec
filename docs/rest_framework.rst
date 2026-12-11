@@ -105,7 +105,7 @@ Then configure Django REST framework to swap the default JSON renderer and parse
       * - ``datetime.timedelta``
         - String of total seconds, e.g. ``"90.0"``
         - ISO 8601 duration string, e.g. ``"PT90S"``
-      * - ``bytes``
+      * - ``bytes``, but not subclasses
         - Decoded as UTF-8 text
         - Base64-encoded string
       * - ``list`` and ``dict`` subclasses
@@ -122,6 +122,8 @@ Then configure Django REST framework to swap the default JSON renderer and parse
 
    * ``ipaddress`` addresses, networks, and interfaces as strings.
    * ``QuerySet``\s as lists.
+   * ``bytes`` subclasses as text, decoded as UTF-8.
+     msgspec encodes ``bytes`` itself natively, as base64, as described above.
    * Objects with a ``tolist()`` method, such as NumPy arrays and scalars, with that method.
    * Other objects with ``__getitem__()``, such as ``types.MappingProxyType``, as dicts, if ``dict()`` can convert them.
      Like Django REST framework, other such objects, such as ``collections.deque``, raise ``TypeError``.

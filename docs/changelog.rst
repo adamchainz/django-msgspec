@@ -20,7 +20,7 @@ Unreleased
 
 * Require msgspec 0.22+, for its support of a callable ``decimal_format``.
 
-* Add :func:`django_msgspec.rest_framework.enc_hook`, which supports the extra types that Django REST framework’s ``JSONEncoder`` does, where msgspec doesn’t encode them natively: ``QuerySet``\s, ``ipaddress`` types, objects with ``tolist()`` such as NumPy arrays, mappings, and other iterables such as generators.
+* Add :func:`django_msgspec.rest_framework.enc_hook`, which supports the extra types that Django REST framework’s ``JSONEncoder`` does, where msgspec doesn’t encode them natively: ``QuerySet``\s, ``ipaddress`` types, ``bytes`` subclasses, objects with ``tolist()`` such as NumPy arrays, mappings, and other iterables such as generators.
   Make it the default for :class:`django_msgspec.rest_framework.JSONRenderer`, which previously raised ``TypeError`` for these types.
   The renderer docs also now list the types whose output still differs from Django REST framework’s.
 
