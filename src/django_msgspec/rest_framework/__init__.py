@@ -39,8 +39,9 @@ def enc_hook(obj: Any) -> Any:
     if hasattr(obj, "tolist"):
         # NumPy arrays and scalars, and array.array.
         return obj.tolist()
-    # Leave strings to the base hook, since they have __getitem__ and
-    # __iter__, but DRF's JSONEncoder encodes them before calling default().
+    # Leave str and bytes subclasses to the base hook, since they have
+    # __getitem__ and __iter__, but DRF's JSONEncoder encodes them before
+    # reaching these branches.
     if not isinstance(obj, (str, bytes, Promise)):
         if hasattr(obj, "__getitem__"):
             # Like DRF, try converting to a dict, otherwise fall through to

@@ -137,8 +137,27 @@ class EncHookTests(TestCase):
         class MyBytes(bytes):
             pass
 
-        with pytest.raises(TypeError):
-            enc_hook(MyBytes(b""))
+        result = JSONRenderer().render({"value": MyBytes(b"")})
+
+        assert result == b'{"value":""}'
+
+    def test_int_subclass(self):
+        class MyInt(int):
+            pass
+
+        self.assert_matches_drf(lambda: MyInt(5), 5)
+
+    def test_float_subclass(self):
+        class MyFloat(float):
+            pass
+
+        self.assert_matches_drf(lambda: MyFloat(1.5), 1.5)
+
+    def test_decimal_subclass(self):
+        class MyDecimal(decimal.Decimal):
+            pass
+
+        self.assert_matches_drf(lambda: MyDecimal("1.10"), decimal.Decimal("1.10"))
 
     def test_renderer_default(self):
         assert JSONRenderer.enc_hook is enc_hook

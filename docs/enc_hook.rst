@@ -15,6 +15,10 @@ enc_hook function
    * ``str`` subclasses, which msgspec does not encode natively, such as Django’s ``SafeString``, as returned by |mark_safe()|__, and Django REST framework’s ``ErrorDetail``, as used in error responses.
      They are encoded as plain strings, like the standard library ``json`` module does.
 
+   * ``int``, ``float``, ``decimal.Decimal``, and ``bytes`` subclasses, which msgspec also does not encode natively.
+     They are encoded like instances of their base type, ignoring any overridden conversion methods such as ``__int__()``.
+     ``Decimal`` subclasses follow the encoder’s ``decimal_format`` setting, and ``bytes`` subclasses are base64-encoded, like ``bytes``.
+
    .. |mark_safe()| replace:: ``mark_safe()``
    __ https://docs.djangoproject.com/en/stable/ref/utils/#django.utils.safestring.mark_safe
 
