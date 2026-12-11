@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 import msgspec.json
 import pytest
 from django.test import SimpleTestCase, override_settings
+from django.utils.translation import gettext_lazy
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail, ParseError
 from rest_framework.permissions import BasePermission
@@ -15,6 +16,7 @@ from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 from rest_framework.views import APIView
 
+from django_msgspec import enc_hook as django_msgspec_enc_hook
 from django_msgspec.rest_framework import JSONParser, JSONRenderer
 
 
@@ -57,6 +59,43 @@ class JSONRendererTests(SimpleTestCase):
 
         result = ThingJSONRenderer().render({"value": Thing()})
         assert msgspec.json.decode(result) == {"value": "thing"}
+
+        # Subclass's enc_hook doesn't leak into the base class.
+        with pytest.raises(TypeError):
+            JSONRenderer().render({"value": Thing()})
+
+    def test_custom_enc_hook_staticmethod_decorator(self):
+        class Thing:
+            pass
+
+        class ThingJSONRenderer(JSONRenderer):
+            @staticmethod
+            def enc_hook(obj):
+                if isinstance(obj, Thing):
+                    return "thing"
+                return django_msgspec_enc_hook(obj)
+
+        result = ThingJSONRenderer().render(
+            {"value": Thing(), "lazy": gettext_lazy("hello")}
+        )
+        assert msgspec.json.decode(result) == {"value": "thing", "lazy": "hello"}
+
+    def test_encoder_reused(self):
+        encoder = JSONRenderer._get_encoder()
+
+        assert JSONRenderer._get_encoder() is encoder
+        assert isinstance(encoder, msgspec.json.Encoder)
+
+    def test_encoder_per_subclass(self):
+        class SubJSONRenderer(JSONRenderer):
+            pass
+
+        base_encoder = JSONRenderer._get_encoder()
+        sub_encoder = SubJSONRenderer._get_encoder()
+
+        assert sub_encoder is not base_encoder
+        assert SubJSONRenderer._get_encoder() is sub_encoder
+        assert JSONRenderer._get_encoder() is base_encoder
 
     def test_decimal(self):
         result = JSONRenderer().render({"value": decimal.Decimal("1.5")})

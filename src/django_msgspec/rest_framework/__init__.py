@@ -15,6 +15,18 @@ from django_msgspec import enc_hook as django_msgspec_enc_hook
 class JSONRenderer(BaseJSONRenderer):  # type: ignore[misc]
     enc_hook: Callable[[Any], Any] = staticmethod(django_msgspec_enc_hook)
 
+    @classmethod
+    def _get_encoder(cls) -> msgspec.json.Encoder:
+        # DRF instantiates renderers per request, so cache one encoder per
+        # class. Check the class's own __dict__ so that subclasses don't reuse
+        # a parent class's encoder, which may have different options.
+        try:
+            encoder: msgspec.json.Encoder = cls.__dict__["_encoder"]
+        except KeyError:
+            encoder = msgspec.json.Encoder(enc_hook=cls.enc_hook)
+            cls._encoder = encoder
+        return encoder
+
     def render(
         self,
         data: Any,
@@ -27,7 +39,7 @@ class JSONRenderer(BaseJSONRenderer):  # type: ignore[misc]
         renderer_context = renderer_context or {}
         indent = self.get_indent(accepted_media_type, renderer_context)
 
-        ret: bytes = msgspec.json.encode(data, enc_hook=self.enc_hook)
+        ret: bytes = self._get_encoder().encode(data)
         if indent is not None:
             ret = msgspec.json.format(ret, indent=indent)
         return ret

@@ -29,12 +29,20 @@ Then configure Django REST framework to swap the default JSON renderer and parse
 
 .. autoclass:: JSONRenderer
 
-   A subclass of |JSONRenderer|__ that serializes response data with ``msgspec.json.encode()``.
+   A subclass of |JSONRenderer|__ that serializes response data with a ``msgspec.json.Encoder``.
 
    .. |JSONRenderer| replace:: ``rest_framework.renderers.JSONRenderer``
    __ https://www.django-rest-framework.org/api-guide/renderers/#jsonrenderer
 
    The renderer uses msgspec’s native serialization path where possible, with :func:`django_msgspec.enc_hook` configured as msgspec’s ``enc_hook`` callable for extra Django type support such as lazy translation strings.
+
+   The encoder’s options come from class attributes, described below.
+   Each renderer class builds its encoder once, on first use, and reuses it for all responses.
+
+   .. attribute:: enc_hook
+
+      The callable passed as msgspec’s ``enc_hook`` parameter.
+      Defaults to :func:`django_msgspec.enc_hook`.
 
    Customize msgspec’s ``enc_hook`` parameter by subclassing:
 

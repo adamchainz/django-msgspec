@@ -8,6 +8,9 @@ Unreleased
 * Fix :func:`django_msgspec.enc_hook` to support all ``str`` subclasses, such as Django REST framework’s ``ErrorDetail``.
   Previously, encoding a ``str`` subclass other than ``SafeString`` raised ``TypeError``, so with :class:`django_msgspec.rest_framework.JSONRenderer`, every Django REST framework error response, such as for validation errors or permission denials, crashed with a 500 error.
 
+* Make :class:`django_msgspec.rest_framework.JSONRenderer` encode with a ``msgspec.json.Encoder`` built once per renderer class, from class attributes, rather than calling ``msgspec.json.encode()`` for every response.
+  This avoids per-response encoder setup, and lets subclasses configure the encoder without overriding ``render()``.
+
 * Support Python 3.15.
 
   `PR #6 <https://github.com/adamchainz/django-msgspec/pull/6>`__.
