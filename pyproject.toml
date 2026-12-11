@@ -37,7 +37,7 @@ classifiers = [
 ]
 dependencies = [
   "django>=5.2",
-  "msgspec>=0.20",
+  "msgspec>=0.22",
 ]
 optional-dependencies.drf = [
   "djangorestframework>=3.16",

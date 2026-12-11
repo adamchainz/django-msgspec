@@ -12,6 +12,7 @@ from django.utils.translation import gettext_lazy
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail, ParseError
 from rest_framework.permissions import BasePermission
+from rest_framework.renderers import JSONRenderer as DRFJSONRenderer
 from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 from rest_framework.views import APIView
@@ -100,6 +101,46 @@ class JSONRendererTests(SimpleTestCase):
     def test_decimal(self):
         result = JSONRenderer().render({"value": decimal.Decimal("1.5")})
         assert result == b'{"value":1.5}'
+
+    def test_decimal_matches_drf(self):
+        data = {
+            "values": [
+                decimal.Decimal(value)
+                for value in [
+                    "0",
+                    "-0",
+                    "1.10",
+                    "1E+2",
+                    "0.1000000000000000055511151231257827",
+                    "123456789012345678901234567890",
+                    "1E+16",
+                    "1E-8",
+                    "5E-324",
+                ]
+            ]
+        }
+
+        result = JSONRenderer().render(data)
+
+        assert result == DRFJSONRenderer().render(data)
+        assert result == (
+            b'{"values":[0.0,-0.0,1.1,100.0,0.1,1.2345678901234568e+29,'
+            b"1e+16,1e-08,5e-324]}"
+        )
+
+    def test_decimal_non_finite(self):
+        for value in ["NaN", "Infinity", "-Infinity", "1E+400"]:
+            with pytest.raises(ValueError, match="Out of range float values"):
+                JSONRenderer().render({"value": decimal.Decimal(value)})
+            with pytest.raises(ValueError, match="Out of range float values"):
+                DRFJSONRenderer().render({"value": decimal.Decimal(value)})
+
+    def test_decimal_format_number(self):
+        class NumberDecimalJSONRenderer(JSONRenderer):
+            decimal_format = "number"
+
+        result = NumberDecimalJSONRenderer().render({"value": decimal.Decimal("1.10")})
+        assert result == b'{"value":1.10}'
 
     def test_decimal_format_string(self):
         class StringDecimalJSONRenderer(JSONRenderer):

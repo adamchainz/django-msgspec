@@ -460,7 +460,7 @@ test = [
 requires-dist = [
     { name = "django", specifier = ">=5.2" },
     { name = "djangorestframework", marker = "extra == 'drf'", specifier = ">=3.16" },
-    { name = "msgspec", specifier = ">=0.20" },
+    { name = "msgspec", specifier = ">=0.22" },
 ]
 provides-extras = ["drf"]
 

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
+from decimal import Decimal
 from typing import Any, Literal
 
 import msgspec.json
@@ -12,10 +14,20 @@ from rest_framework.renderers import JSONRenderer as BaseJSONRenderer
 from django_msgspec import enc_hook as django_msgspec_enc_hook
 
 
+def _decimal_as_float(obj: Decimal) -> msgspec.Raw:
+    # Match DRF's JSONEncoder, which encodes Decimal with float(), and the
+    # json module's float formatting and rejection of non-finite values.
+    value = float(obj)
+    if not math.isfinite(value):
+        raise ValueError(f"Out of range float values are not JSON compliant: {value!r}")
+    return msgspec.Raw(repr(value).encode())
+
+
 class JSONRenderer(BaseJSONRenderer):  # type: ignore[misc]
     enc_hook: Callable[[Any], Any] = staticmethod(django_msgspec_enc_hook)
-    # Match DRF's JSONEncoder, which encodes Decimal as a number.
-    decimal_format: Literal["string", "number"] = "number"
+    decimal_format: Literal["string", "number"] | Callable[[Decimal], Any] = (
+        staticmethod(_decimal_as_float)
+    )
 
     @classmethod
     def _get_encoder(cls) -> msgspec.json.Encoder:
