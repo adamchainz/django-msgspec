@@ -23,6 +23,23 @@ class EncHookTests(SimpleTestCase):
     def test_safestring_encode(self):
         assert msgspec.json.encode(mark_safe("<b>"), enc_hook=enc_hook) == b'"<b>"'
 
+    def test_str_subclass(self):
+        class MyStr(str):
+            pass
+
+        result = enc_hook(MyStr("hello"))
+
+        assert result == "hello"
+        assert type(result) is str
+
+    def test_str_subclass_encode(self):
+        class MyStr(str):
+            pass
+
+        result = msgspec.json.encode({"key": MyStr("hello")}, enc_hook=enc_hook)
+
+        assert result == b'{"key":"hello"}'
+
     def test_unsupported_type(self):
         with pytest.raises(TypeError):
             enc_hook(object())

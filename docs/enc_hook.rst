@@ -12,7 +12,8 @@ enc_hook function
 
    * Django’s ``Promise`` objects, as used for `lazy translations <https://docs.djangoproject.com/en/stable/topics/i18n/translation/#lazy-translations>`__.
 
-   * Django’s ``SafeString`` objects, as returned by |mark_safe()|__, which msgspec does not encode natively since it’s a ``str`` subclass.
+   * ``str`` subclasses, which msgspec does not encode natively, such as Django’s ``SafeString``, as returned by |mark_safe()|__, and Django REST framework’s ``ErrorDetail``, as used in error responses.
+     They are encoded as plain strings, like the standard library ``json`` module does.
 
    .. |mark_safe()| replace:: ``mark_safe()``
    __ https://docs.djangoproject.com/en/stable/ref/utils/#django.utils.safestring.mark_safe
